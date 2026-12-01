@@ -13,7 +13,7 @@
  *   show_controls: true
  */
 
-const CARD_VERSION = "1.2.0";
+const CARD_VERSION = "1.3.0";
 
 // Hamlet Elektries logo (white, transparent) – same as delta-cp2000-card, built in so no upload is needed.
 const HAMLET_LOGO =
@@ -257,6 +257,8 @@ class HamletSolarTrackerCard extends HTMLElement {
     const ldrE = this._num("sensor", "ldr_east");
     const ldrW = this._num("sensor", "ldr_west");
     const ldrT = this._num("sensor", "ldr_trim");
+    const motor = this._st("sensor", "motor");
+    const calib = this._st("sensor", "calibration");
 
     // header subtitle
     const col = !avail ? T.dim : faultOn ? T.red : T.green;
@@ -303,13 +305,16 @@ class HamletSolarTrackerCard extends HTMLElement {
     const chips = [
       chip("Sun", el === null ? "--" : `${el.toFixed(1)}° / ${az === null ? "--" : az.toFixed(0)}°`),
       chip("Mode", mode || "--"),
+      motor && !["unknown", "unavailable"].includes(motor) ? chip("Motor", this._esc(motor)) : "",
       rssi !== null ? chip("Wi-Fi", `${rssi.toFixed(0)} dBm`) : "",
       up !== null ? chip("Up", up >= 1440 ? `${(up / 1440).toFixed(1)} d` : up >= 60 ? `${(up / 60).toFixed(1)} h` : `${up} min`) : "",
       wind !== null && wind > 0 ? chip("Wind", `${wind.toFixed(0)} km/h`) : "",
       ldrE !== null || ldrW !== null ? chip("LDR E/W", `${ldrE === null ? "--" : ldrE.toFixed(0)} / ${ldrW === null ? "--" : ldrW.toFixed(0)}`) : "",
       ldrT !== null && ldrT !== 0 ? chip("Trim", `${ldrT > 0 ? "+" : ""}${ldrT.toFixed(2)}°`) : "",
     ].join("");
-    sr.getElementById("chips").innerHTML = chips;
+    const calNote = calib && !["unknown", "unavailable"].includes(calib) && !/calibrat(ed|ion complete)/i.test(calib)
+      ? `<div class="chip" style="color:${T.amber};border-color:${T.amber}">⚠ ${this._esc(calib)}</div>` : "";
+    sr.getElementById("chips").innerHTML = chips + calNote;
 
     // controls
     if (this._config.show_controls) {
