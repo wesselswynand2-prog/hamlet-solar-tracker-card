@@ -312,7 +312,7 @@ class HamletSolarTrackerCard extends HTMLElement {
       ldrE !== null || ldrW !== null ? chip("LDR E/W", `${ldrE === null ? "--" : ldrE.toFixed(0)} / ${ldrW === null ? "--" : ldrW.toFixed(0)}`) : "",
       ldrT !== null && ldrT !== 0 ? chip("Trim", `${ldrT > 0 ? "+" : ""}${ldrT.toFixed(2)}°`) : "",
     ].join("");
-    const calNote = calib && !["unknown", "unavailable"].includes(calib) && !/calibrat(ed|ion complete)/i.test(calib)
+    const calNote = calib && !["unknown", "unavailable"].includes(calib) && !/^calibrated|calibration complete/i.test(calib)
       ? `<div class="chip" style="color:${T.amber};border-color:${T.amber}">⚠ ${this._esc(calib)}</div>` : "";
     sr.getElementById("chips").innerHTML = chips + calNote;
 
