@@ -11,9 +11,10 @@
  *   logo: /local/client-logo.png   # another logo instead of the built-in Hamlet logo ("none" to hide)
  *   brand: Van Wyk Boerdery       # text shown when logo: none
  *   show_controls: true
+ *   show_settings: true      # the "Settings" drop-down (calibration, tracking, motor, system)
  */
 
-const CARD_VERSION = "1.3.0";
+const CARD_VERSION = "1.4.0";
 
 // Hamlet Elektries logo (white, transparent) – same as delta-cp2000-card, built in so no upload is needed.
 const HAMLET_LOGO =
@@ -31,13 +32,46 @@ const T = {
   green: "#2fbf71",
 };
 
+// Settings shown in the drop-down. Names are the tracker firmware's entity names (HA builds the entity id from them).
+const SETTINGS = [
+  { title: "Calibration", calib: true, items: [] },
+  { title: "Tracking", items: [
+    ["switch", "LDR tracking (auto)", "LDR tracking"],
+    ["number", "LDR balance band", "LDR balance band"],
+    ["switch", "LDR fine trim", "LDR fine trim (sun mode)"],
+    ["number", "Night park angle", "Night park angle"],
+    ["number", "Wind stow angle", "Wind stow angle"],
+  ]},
+  { title: "Motor", items: [
+    ["number", "Motor run time (0 = no pulsing)", "Run time (0 = continuous)"],
+    ["number", "Motor pause time", "Pause time"],
+    ["switch", "Invert motor direction", "Invert motor direction"],
+    ["number", "Max east travel", "Max east travel"],
+    ["number", "Max west travel", "Max west travel"],
+  ]},
+  { title: "Site & sensor", items: [
+    ["number", "Latitude", "Latitude"],
+    ["number", "Longitude", "Longitude"],
+    ["number", "Tilt sensor offset", "Tilt sensor offset"],
+    ["number", "Tilt sensor bus speed", "Sensor bus speed"],
+    ["switch", "Invert tilt sensor", "Invert tilt sensor"],
+  ]},
+  { title: "System", items: [
+    ["sensor", "Firmware version", "Firmware"],
+    ["sensor", "I2C scan", "Sensor check"],
+    ["button", "Restart tracker", "Restart tracker", "Restart the tracker now?"],
+    ["button", "Update firmware", "Update firmware", "Download and install the firmware from the Firmware URL now?"],
+  ]},
+];
+const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+
 class HamletSolarTrackerCard extends HTMLElement {
   static getStubConfig() {
     return { name: "Solar Tracker", show_controls: true };
   }
 
   setConfig(config) {
-    this._config = { show_controls: true, ...config };
+    this._config = { show_controls: true, show_settings: true, ...config };
     this._built = false;
     this._lastKey = "";
   }
@@ -63,6 +97,14 @@ class HamletSolarTrackerCard extends HTMLElement {
 
   _e(domain, key) {
     return `${domain}.${this._prefix}_${key}`;
+  }
+
+  _find(domain, name) {
+    const id = `${domain}.${this._prefix}_${slug(name)}`;
+    if (this._hass.states[id]) return id;
+    const hit = Object.keys(this._hass.states).find((k) => k.startsWith(`${domain}.${this._prefix}_`) &&
+      String(this._hass.states[k].attributes.friendly_name || "").endsWith(name));
+    return hit || null;
   }
 
   _st(domain, key) {
@@ -131,6 +173,30 @@ class HamletSolarTrackerCard extends HTMLElement {
         input[type=range] { flex:1; accent-color:${T.amber}; }
         .jog { display:flex; gap:6px; margin-top:10px; }
         .muted { opacity:.45; pointer-events:none; }
+        details.set { border-top:1px solid ${T.line}; }
+        details.set > summary { list-style:none; cursor:pointer; padding:12px 16px; font-size:14px; color:${T.dim};
+                 display:flex; justify-content:space-between; }
+        details.set > summary::-webkit-details-marker { display:none; }
+        details.set[open] > summary { color:${T.text}; }
+        .sec { padding:4px 16px 12px; }
+        .sec h4 { margin:10px 0 6px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:${T.amber}; font-weight:600; }
+        .row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 0;
+               border-bottom:1px solid ${T.line}; font-size:14px; }
+        .row:last-child { border-bottom:0; }
+        .row .v { color:${T.dim}; text-align:right; font-size:13px; max-width:60%; }
+        .row input[type=number] { width:86px; background:${T.panel}; color:${T.text}; border:1px solid ${T.line};
+               border-radius:8px; padding:6px 8px; font-size:14px; text-align:right; }
+        .row .u { color:${T.dim}; font-size:12px; margin-left:4px; }
+        .tog { width:44px; height:24px; border-radius:12px; background:${T.line}; border:0; position:relative; cursor:pointer; flex:none; }
+        .tog::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#cfd6dd; transition:left .15s; }
+        .tog.on { background:${T.amber}; } .tog.on::after { left:23px; background:#111; }
+        .sbtn { background:${T.panel}; color:${T.text}; border:1px solid ${T.line}; border-radius:8px; padding:7px 12px;
+                font-size:13px; cursor:pointer; }
+        .sbtn.amber { background:${T.amber}; color:#111; border-color:${T.amber}; font-weight:600; }
+        .calst { font-size:13px; color:${T.text}; background:${T.panel}; border:1px solid ${T.line}; border-radius:8px;
+                 padding:8px 10px; margin-bottom:8px; line-height:1.4; }
+        .calbtns { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+        .calhelp { font-size:12px; color:${T.dim}; margin:8px 0 0; line-height:1.5; }
         .missing { padding:24px 16px; color:${T.dim}; font-size:14px; line-height:1.5; }
       </style>
       <ha-card>
@@ -201,7 +267,9 @@ class HamletSolarTrackerCard extends HTMLElement {
         </div>
         <div class="slider" id="sl"><span>W</span><input id="man" type="range" min="-55" max="55" step="1"><span>E</span><output id="manOut"></output></div>
         <div class="jog" id="jog"><button data-j="-5">◀ 5° W</button><button data-j="0">Flat</button><button data-j="5">5° E ▶</button></div>
-      </div>` : ""}`;
+      </div>` : ""}
+      ${this._config.show_settings ? this._settingsHtml() : ""}`;
+    if (this._config.show_settings) this._bindSettings(body);
 
     if (this._config.show_controls) {
       body.querySelectorAll(".modes button").forEach((b) =>
@@ -221,6 +289,87 @@ class HamletSolarTrackerCard extends HTMLElement {
       );
     }
     this._bodyBuilt = true;
+  }
+
+  // ------------------------------------------------------------ settings --
+  _settingsHtml() {
+    const secs = SETTINGS.map((sec, si) => {
+      if (sec.calib) return `<div class="sec"><h4>Calibration</h4>
+        <div class="calst" id="calst">--</div>
+        <div class="calbtns">
+          <button class="sbtn" data-press="Nudge west (1 s)">◀ Nudge W</button>
+          <button class="sbtn" data-press="Nudge east (1 s)">Nudge E ▶</button>
+          <button class="sbtn amber" data-press="Calibrate 1 - panel level" data-confirm="Is the panel LEVEL (spirit level) and standing still?">1. Save level</button>
+          <button class="sbtn amber" data-press="Calibrate 2 - tilted east" data-confirm="Is the panel tilted about 20° towards EAST and standing still?">2. Save east</button>
+        </div>
+        <p class="calhelp">Nudge until the panel is level → <b>1. Save level</b>. Nudge ~20° east (east edge down) → <b>2. Save east</b>. Panel angle must then go up when nudging east.</p></div>`;
+      const rows = sec.items.map((it, ii) => {
+        const [dom, , label] = it;
+        const id = `s${si}_${ii}`;
+        const ctl = dom === "number" ? `<span><input type="number" id="${id}"><span class="u" id="${id}u"></span></span>`
+          : dom === "switch" ? `<button class="tog" id="${id}"></button>`
+          : dom === "button" ? `<button class="sbtn" id="${id}">${label}</button>`
+          : `<span class="v" id="${id}">--</span>`;
+        return `<div class="row" id="${id}r"><span>${dom === "button" ? "" : label}</span>${ctl}</div>`;
+      }).join("");
+      return `<div class="sec"><h4>${sec.title}</h4>${rows}</div>`;
+    }).join("");
+    return `<details class="set" id="set"><summary><span>⚙ Settings &amp; calibration</span><span>▾</span></summary>${secs}</details>`;
+  }
+
+  _bindSettings(body) {
+    body.querySelectorAll("[data-press]").forEach((b) => b.addEventListener("click", () => {
+      if (b.dataset.confirm && !window.confirm(b.dataset.confirm)) return;
+      const id = this._find("button", b.dataset.press);
+      if (id) this._call("button", "press", { entity_id: id });
+    }));
+    SETTINGS.forEach((sec, si) => sec.items.forEach((it, ii) => {
+      const [dom, name, , confirmTxt] = it;
+      const el = body.querySelector(`#s${si}_${ii}`);
+      if (!el) return;
+      if (dom === "number") el.addEventListener("change", () => {
+        const id = this._find("number", name);
+        const v = parseFloat(el.value);
+        if (id && !isNaN(v)) this._call("number", "set_value", { entity_id: id, value: v });
+      });
+      if (dom === "switch") el.addEventListener("click", () => {
+        const id = this._find("switch", name);
+        if (id) this._call("switch", el.classList.contains("on") ? "turn_off" : "turn_on", { entity_id: id });
+      });
+      if (dom === "button") el.addEventListener("click", () => {
+        if (confirmTxt && !window.confirm(confirmTxt)) return;
+        const id = this._find("button", name);
+        if (id) this._call("button", "press", { entity_id: id });
+      });
+    }));
+  }
+
+  _updateSettings() {
+    const sr = this.shadowRoot;
+    const cal = sr.getElementById("calst");
+    if (cal) {
+      const c = this._find("sensor", "Calibration");
+      cal.textContent = c ? this._hass.states[c].state : "Calibration needs tracker firmware 1.5.2 or later";
+    }
+    SETTINGS.forEach((sec, si) => sec.items.forEach((it, ii) => {
+      const [dom, name] = it;
+      const el = sr.getElementById(`s${si}_${ii}`);
+      const row = sr.getElementById(`s${si}_${ii}r`);
+      if (!el) return;
+      const id = this._find(dom, name);
+      row.style.display = id ? "" : "none";            // hide settings the tracker's firmware doesn't have
+      if (!id) return;
+      const st = this._hass.states[id];
+      if (dom === "number") {
+        if (sr.activeElement !== el) el.value = st.state;
+        const a = st.attributes;
+        if (a.min !== undefined) el.min = a.min;
+        if (a.max !== undefined) el.max = a.max;
+        if (a.step !== undefined) el.step = a.step;
+        sr.getElementById(`s${si}_${ii}u`).textContent = a.unit_of_measurement || "";
+      } else if (dom === "switch") el.classList.toggle("on", st.state === "on");
+      else if (dom === "sensor") el.textContent = st.state;
+    }));
   }
 
   _setManual(v) {
@@ -331,6 +480,11 @@ class HamletSolarTrackerCard extends HTMLElement {
       }
       const ctrlOff = !avail;
       sr.querySelector(".ctrl").classList.toggle("muted", ctrlOff);
+    }
+    if (this._config.show_settings) {
+      this._updateSettings();
+      const set = sr.getElementById("set");
+      if (set) set.classList.toggle("muted", !avail);
     }
   }
 
